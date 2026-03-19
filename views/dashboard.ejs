@@ -1,0 +1,165 @@
+<%- include('base', { body: `
+<div class="stats" id="stats">
+    <div class="stat-card">
+        <h3 id="totalCourses">0</h3>
+        <p>Total Courses</p>
+    </div>
+    <div class="stat-card">
+        <h3 id="avgProgress">0%</h3>
+        <p>Average Progress</p>
+    </div>
+    <div class="stat-card">
+        <h3 id="totalCredits">0</h3>
+        <p>Total Credits</p>
+    </div>
+</div>
+
+<div class="card">
+    <h3>Add New Course</h3>
+    <form id="courseForm">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">
+            <div class="form-group">
+                <label>Course Code:</label>
+                <input type="text" id="code" required>
+            </div>
+            <div class="form-group">
+                <label>Title:</label>
+                <input type="text" id="title" required>
+            </div>
+            <div class="form-group">
+                <label>Credits:</label>
+                <input type="number" id="credits" min="1" required>
+            </div>
+            <div class="form-group">
+                <label>Priority:</label>
+                <select id="priority" required>
+                    <option value="High">High</option>
+                    <option value="Medium">Medium</option>
+                    <option value="Low">Low</option>
+                </select>
+            </div>
+        </div>
+        <button type="submit" class="btn btn-success">Add Course</button>
+    </form>
+</div>
+
+<div class="filters">
+    <select id="priorityFilter">
+        <option value="">All Priorities</option>
+        <option value="High">High</option>
+        <option value="Medium">Medium</option>
+        <option value="Low">Low</option>
+    </select>
+    <input type="text" id="searchFilter" placeholder="Search courses...">
+</div>
+
+<div id="coursesList"></div>
+
+<script>
+let courses = [];
+
+async function loadCourses() {
+    try {
+        const response = await fetch('/api/courses');
+        courses = await response.json();
+        renderCourses();
+        updateStats();
+    } catch (error) {
+        console.error('Error loading courses:', error);
+    }
+}
+
+function renderCourses() {
+    const container = document.getElementById('coursesList');
+    const priorityFilter = document.getElementById('priorityFilter').value;
+    const searchFilter = document.getElementById('searchFilter').value.toLowerCase();
+    
+    const filtered = courses.filter(course => {
+        const matchesPriority = !priorityFilter || course.priority === priorityFilter;
+        const matchesSearch = !searchFilter || 
+            course.code.toLowerCase().includes(searchFilter) ||
+            course.title.toLowerCase().includes(searchFilter);
+        return matchesPriority && matchesSearch;
+    });
+    
+    container.innerHTML = filtered.map(course => \`
+        <div class="card priority-\${course.priority.toLowerCase()}">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                <div>
+                    <h4>\${course.code} - \${course.title}</h4>
+                    <p>Credits: \${course.credits} | Priority: \${course.priority}</p>
+                </div>
+                <button onclick="deleteCourse('\${course._id}')" class="btn btn-danger">Delete</button>
+            </div>
+            <div style="margin-bottom: 1rem;">
+                <label>Progress: \${course.progress}%</label>
+                <div class="progress-bar">
+                    <div class="progress-fill" style="width: \${course.progress}%"></div>
+                </div>
+            </div>
+            <input type="range" min="0" max="100" value="\${course.progress}" 
+                   onchange="updateProgress('\${course._id}', this.value)">
+        </div>
+    \`).join('');
+}
+
+function updateStats() {
+    document.getElementById('totalCourses').textContent = courses.length;
+    document.getElementById('totalCredits').textContent = courses.reduce((sum, c) => sum + c.credits, 0);
+    const avgProgress = courses.length ? Math.round(courses.reduce((sum, c) => sum + c.progress, 0) / courses.length) : 0;
+    document.getElementById('avgProgress').textContent = avgProgress + '%';
+}
+
+async function updateProgress(courseId, progress) {
+    try {
+        await fetch(\`/api/courses/\${courseId}/progress\`, {
+            method: 'PUT',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({progress: parseInt(progress)})
+        });
+        loadCourses();
+    } catch (error) {
+        console.error('Error updating progress:', error);
+    }
+}
+
+async function deleteCourse(courseId) {
+    if (confirm('Delete this course?')) {
+        try {
+            await fetch(\`/api/courses/\${courseId}\`, {method: 'DELETE'});
+            loadCourses();
+        } catch (error) {
+            console.error('Error deleting course:', error);
+        }
+    }
+}
+
+document.getElementById('courseForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const formData = {
+        code: document.getElementById('code').value,
+        title: document.getElementById('title').value,
+        credits: parseInt(document.getElementById('credits').value),
+        priority: document.getElementById('priority').value
+    };
+    
+    try {
+        await fetch('/api/courses', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(formData)
+        });
+        
+        document.getElementById('courseForm').reset();
+        loadCourses();
+    } catch (error) {
+        console.error('Error adding course:', error);
+    }
+};
+
+document.getElementById('priorityFilter').onchange = renderCourses;
+document.getElementById('searchFilter').oninput = renderCourses;
+
+loadCourses();
+</script>
+` }) %>
